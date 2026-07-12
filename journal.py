@@ -5,6 +5,7 @@ import re
 import sys
 from collections import Counter
 from datetime import datetime
+from itertools import zip_longest
 from pathlib import Path
 
 JOURNAL_DIR = Path(__file__).resolve().parent / "journal-entries"
@@ -74,10 +75,10 @@ def cmd_edit(args):
 GUIDE = """\
 One-line journal — quick guide
 
-  j                    show this guide
-  ja <text>             add an entry
-  jl                    list all entries, numbered
-  je <n> [text]         edit entry n (prompts for text if omitted)
+  j              show this guide
+  ja <text>      add an entry
+  jl             list all entries, numbered
+  je <n> [text]  edit entry n (prompts for text if omitted)
 
 Format:
   <n>. YYYY-MM-DD HH:MM | entry text @category #tag
@@ -104,17 +105,27 @@ def cmd_guide(args):
         categories.update(set(CATEGORY_RE.findall(text)))
         tags.update(set(TAG_RE.findall(text)))
 
-    if categories:
-        print("\nCategories:")
-        for name, count in sorted(categories.items()):
-            noun = "entry" if count == 1 else "entries"
-            print(f"  @{name} ({count} {noun})")
+    def fmt(sigil, name, count):
+        noun = "entry" if count == 1 else "entries"
+        return f"{sigil}{name} ({count} {noun})"
 
-    if tags:
+    cat_lines = [fmt("@", name, count) for name, count in sorted(categories.items())]
+    tag_lines = [fmt("#", name, count) for name, count in sorted(tags.items())]
+
+    if cat_lines and tag_lines:
+        col_width = max(len(l) for l in cat_lines + ["Categories"]) + 4
+        print()
+        print(f"  {'Categories':<{col_width}}Tags")
+        for cat, tag in zip_longest(cat_lines, tag_lines, fillvalue=""):
+            print(f"  {cat:<{col_width}}{tag}")
+    elif cat_lines:
+        print("\nCategories:")
+        for line in cat_lines:
+            print(f"  {line}")
+    elif tag_lines:
         print("\nTags:")
-        for name, count in sorted(tags.items()):
-            noun = "entry" if count == 1 else "entries"
-            print(f"  #{name} ({count} {noun})")
+        for line in tag_lines:
+            print(f"  {line}")
 
 
 def main():
