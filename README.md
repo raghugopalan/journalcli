@@ -1,16 +1,29 @@
 # One-Line Journal CLI
 
-A tiny command-line journal. Every entry is auto-timestamped; `@category` and
-`#tags` are optional and can be typed anywhere in the entry text.
+A tiny command-line journal. Every entry is auto-timestamped; `@category`
+is optional and can be typed anywhere in the entry text.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `j` | Show the guide, plus a summary of categories/tags used |
+| `j` | Show the usage guide |
 | `ja <text>` | Add a new entry |
-| `jl` | List all entries, numbered |
+| `jl` | List all entries, numbered, plus a summary of categories used |
+| `jl @cat ...` | List only entries matching **all** given `@category` filters |
 | `je <n> [text]` | Edit entry `n` (prompts for text if omitted) |
+
+### Filtering
+
+Pass one or more `@category` filters to `jl` to narrow the list:
+
+```
+jl @work         # only entries with @work
+jl @work @urgent # only entries with BOTH
+```
+
+Entry numbers stay tied to the full journal even when filtered, so
+`je <n>` always edits the correct entry.
 
 ## Requirements
 
@@ -41,7 +54,7 @@ A tiny command-line journal. Every entry is auto-timestamped; `@category` and
    JOURNAL_PY="/Users/yourname/journal-cli/journal.py"
    j() { python3 "$JOURNAL_PY" guide; }
    ja() { python3 "$JOURNAL_PY" add "$@"; }
-   jl() { python3 "$JOURNAL_PY" list; }
+   jl() { python3 "$JOURNAL_PY" list "$@"; }
    je() { python3 "$JOURNAL_PY" edit "$@"; }
    # --- end journal CLI ---
    ```
@@ -55,7 +68,7 @@ A tiny command-line journal. Every entry is auto-timestamped; `@category` and
 5. **Try it:**
 
    ```
-   ja Had a great meeting @work #followup
+   ja Had a great meeting @work
    jl
    j
    ```

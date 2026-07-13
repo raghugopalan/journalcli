@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-line journal CLI: add, list, and edit timestamped entries. @category and #tags are optional."""
+"""One-line journal CLI: add, list, and edit timestamped entries. @category is optional."""
 import argparse
 import re
 import sys
@@ -12,7 +12,6 @@ JOURNAL_DIR = Path(__file__).resolve().parent / "journal-entries"
 JOURNAL_FILE = JOURNAL_DIR / "entries.log"
 
 CATEGORY_RE = re.compile(r"(?<!\S)@(\w+)")
-TAG_RE = re.compile(r"(?<!\S)#(\w+)")
 
 
 def read_entries():
@@ -38,12 +37,80 @@ def cmd_add(args):
     print(f"Added entry #{len(read_entries())}")
 
 
+def collect_categories(entries):
+    categories = Counter()
+    for line in entries:
+        _, text = line.split("\t", 1)
+        categories.update(set(CATEGORY_RE.findall(text)))
+    return categories
+
+
+def build_summary_box(categories):
+    if not categories:
+        return None
+
+    def fmt(name, count):
+        noun = "entry" if count == 1 else "entries"
+        return f"@{name} ({count} {noun})"
+
+    cat_lines = [fmt(name, count) for name, count in sorted(categories.items())]
+    half = (len(cat_lines) + 1) // 2
+    left_col, right_col = cat_lines[:half], cat_lines[half:]
+
+    left_width = max([len(l) for l in left_col] + [len("Categories")])
+    right_width = max([len(l) for l in right_col], default=0)
+
+    def row(left, right):
+        if right_col:
+            return f"│ {left:<{left_width}} │ {right:<{right_width}} │"
+        return f"│ {left:<{left_width}} │"
+
+    if right_col:
+        top = f"┌{'─' * (left_width + 2)}┬{'─' * (right_width + 2)}┐"
+        mid = f"├{'─' * (left_width + 2)}┼{'─' * (right_width + 2)}┤"
+        bottom = f"└{'─' * (left_width + 2)}┴{'─' * (right_width + 2)}┘"
+    else:
+        top = f"┌{'─' * (left_width + 2)}┐"
+        mid = f"├{'─' * (left_width + 2)}┤"
+        bottom = f"└{'─' * (left_width + 2)}┘"
+
+    header = row("Categories", "")
+    body = [row(l, r) for l, r in zip_longest(left_col, right_col, fillvalue="")]
+
+    return "\n".join([top, header, mid, *body, bottom])
+
+
+def matches_filters(line, filters):
+    _, text = line.split("\t", 1)
+    cats = set(CATEGORY_RE.findall(text))
+    for f in filters:
+        name = f[1:] if f.startswith("@") else f
+        if name not in cats:
+            return False
+    return True
+
+
 def cmd_list(args):
     entries = read_entries()
-    if not entries:
-        print("No entries yet.")
+    categories = collect_categories(entries)
+    summary_box = build_summary_box(categories)
+    if summary_box:
+        print(summary_box)
+        print()
+
+    filters = args.filters
+    numbered = list(enumerate(entries, start=1))
+    if filters:
+        numbered = [(i, line) for i, line in numbered if matches_filters(line, filters)]
+
+    if not numbered:
+        if filters:
+            print(f"No entries match filter: {' '.join(filters)}")
+        else:
+            print("No entries yet.")
         return
-    for i, line in enumerate(entries, start=1):
+
+    for i, line in numbered:
         timestamp, text = line.split("\t", 1)
         print(f"{i:>3}. {timestamp} | {text}")
 
@@ -75,50 +142,22 @@ def cmd_edit(args):
 GUIDE = """\
 One-line journal — quick guide
 
-  j              show this guide
-  ja <text>      add an entry
-  jl             list all entries, numbered
-  je <n> [text]  edit entry n (prompts for text if omitted)
+  j                 show this guide
+  ja <text>         add an entry
+  jl                list all entries, numbered
+  jl @cat ...       list only entries matching ALL given @category filters
+  je <n> [text]     edit entry n (prompts for text if omitted)
 
 Format:
-  <n>. YYYY-MM-DD HH:MM | entry text @category #tag
+  <n>. YYYY-MM-DD HH:MM | entry text @category
 
-  @category and #tag are optional — just part of the text if you use them.\
+  @category is optional — just part of the text if you use it.
+  Entry numbers in a filtered list match the full journal, so `je <n>`
+  still edits the right entry.\
 """
 
 
 def cmd_guide(args):
-    categories = Counter()
-    tags = Counter()
-    for line in read_entries():
-        _, text = line.split("\t", 1)
-        categories.update(set(CATEGORY_RE.findall(text)))
-        tags.update(set(TAG_RE.findall(text)))
-
-    def fmt(sigil, name, count):
-        noun = "entry" if count == 1 else "entries"
-        return f"{sigil}{name} ({count} {noun})"
-
-    cat_lines = [fmt("@", name, count) for name, count in sorted(categories.items())]
-    tag_lines = [fmt("#", name, count) for name, count in sorted(tags.items())]
-
-    if cat_lines and tag_lines:
-        col_width = max(len(l) for l in cat_lines + ["Categories"]) + 4
-        print(f"{'Categories':<{col_width}}Tags")
-        for cat, tag in zip_longest(cat_lines, tag_lines, fillvalue=""):
-            print(f"  {cat:<{col_width}}{tag}")
-        print()
-    elif cat_lines:
-        print("Categories:")
-        for line in cat_lines:
-            print(f"  {line}")
-        print()
-    elif tag_lines:
-        print("Tags:")
-        for line in tag_lines:
-            print(f"  {line}")
-        print()
-
     print(GUIDE)
     print()
     print(f"Entries are stored in: {JOURNAL_FILE}")
@@ -132,10 +171,14 @@ def main():
     p_guide.set_defaults(func=cmd_guide)
 
     p_add = sub.add_parser("add", help="Add a journal entry")
-    p_add.add_argument("text", nargs="+", help="Entry text; @category and #tag(s) are optional")
+    p_add.add_argument("text", nargs="+", help="Entry text; @category is optional")
     p_add.set_defaults(func=cmd_add)
 
     p_list = sub.add_parser("list", help="List all journal entries")
+    p_list.add_argument(
+        "filters", nargs="*",
+        help="Optional @category filters (e.g. jl @work)"
+    )
     p_list.set_defaults(func=cmd_list)
 
     p_edit = sub.add_parser("edit", help="Edit an entry by number")
