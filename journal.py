@@ -83,21 +83,11 @@ One-line journal — quick guide
 Format:
   <n>. YYYY-MM-DD HH:MM | entry text @category #tag
 
-  @category and #tag are optional — just part of the text if you use them.
-
-Examples:
-  ja journal entry @general #misc
-  ja just a plain entry, no category or tags
-  jl
-  je 3 updated entry text @work #followup
-
-Entries are stored in: {journal_file}\
+  @category and #tag are optional — just part of the text if you use them.\
 """
 
 
 def cmd_guide(args):
-    print(GUIDE.format(journal_file=JOURNAL_FILE))
-
     categories = Counter()
     tags = Counter()
     for line in read_entries():
@@ -114,18 +104,24 @@ def cmd_guide(args):
 
     if cat_lines and tag_lines:
         col_width = max(len(l) for l in cat_lines + ["Categories"]) + 4
-        print()
-        print(f"  {'Categories':<{col_width}}Tags")
+        print(f"{'Categories':<{col_width}}Tags")
         for cat, tag in zip_longest(cat_lines, tag_lines, fillvalue=""):
             print(f"  {cat:<{col_width}}{tag}")
+        print()
     elif cat_lines:
-        print("\nCategories:")
+        print("Categories:")
         for line in cat_lines:
             print(f"  {line}")
+        print()
     elif tag_lines:
-        print("\nTags:")
+        print("Tags:")
         for line in tag_lines:
             print(f"  {line}")
+        print()
+
+    print(GUIDE)
+    print()
+    print(f"Entries are stored in: {JOURNAL_FILE}")
 
 
 def main():
